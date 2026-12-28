@@ -77,7 +77,7 @@
         <li>At least <strong>12 GB</strong> of free disk space for Znertia.</li>
         <li><strong>2 GB of RAM</strong> minimum — <strong>4 GB</strong> is more comfortable.</li>
         <li>A USB drive of <strong>8 GB or more</strong>. Everything on it will be erased when you write the ISO.</li>
-        <li>About <strong>10 minutes</strong> to install, plus time to write the USB drive. Back up anything important first.</li>
+        <li>About <strong>6–7 minutes</strong> to install, plus time to write the USB drive. Back up anything important first.</li>
       </ul>
       <p class="small">The installer runs completely offline. You do not need Wi-Fi or an internet connection to install Znertia.</p>
     </section>
@@ -152,7 +152,7 @@
       <ol class="steps">
         <li>Choose the <strong>Erases entire disk</strong> entry for the disk you want to use.</li>
         <li>The installer creates an automatic GPT layout: a 1 MiB BIOS boot partition, a 512 MiB EFI System Partition, and the rest for Znertia.</li>
-        <li>On the account screen choose the root filesystem: <strong>Btrfs</strong> (default, supports snapshots and rollback), ext4, ext3, ext2, XFS, or f2fs.</li>
+        <li>Znertia uses <strong>Btrfs</strong> for the root filesystem, with subvolumes for snapshots and rollback. There is no filesystem picker.</li>
         <li>Review the summary, type the exact <span class="mono">ERASE /dev/…</span> phrase, and press Enter.</li>
       </ol>
 
@@ -177,7 +177,7 @@
 
       <h3>Account, passwords, and encryption</h3>
       <ul class="steps">
-        <li>Enter your full name, username, hostname, timezone, keyboard layout, locale, and root filesystem.</li>
+        <li>Enter your full name, username, hostname, timezone, keyboard layout, and locale.</li>
         <li>Set your user password and root password. Passwords stay hidden and are never written to logs.</li>
         <li><strong>Additional security</strong> is optional and off by default: you can turn on <strong>LUKS2 disk encryption</strong> for the root filesystem. You will enter the passphrase when the computer boots.</li>
       </ul>
