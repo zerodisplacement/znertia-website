@@ -88,15 +88,7 @@ jobs:
             --file Znertia-1.1.iso \
             --item znertia-1.1 \
             --remote-name Znertia-1.1.iso \
-            --concurrency 8 \
-            --create \
-            --metadata "title=Znertia 1.1" \
-            --metadata "mediatype=software" \
-            --metadata "collection=open_source_software" \
-            --metadata "creator=Zero Displacement" \
-            --metadata "date=2026" \
-            --metadata "language=eng" \
-            --metadata "licenseurl=https://opensource.org/license/mit"
+            --concurrency 8
 
       - name: Wait for item to become accessible
         run: |
