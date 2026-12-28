@@ -35,7 +35,7 @@ canonicalised with clean URLs (`/`, `/install`, `/download`, `/about`);
 The download button is a completely normal download link:
 
 ```
-https://archive.org/download/znertia-1.0/Znertia-1.0.iso
+https://archive.org/download/znertia-1.0/znertia-1.0.iso
 ```
 
 - Clicking it downloads the ISO straight from the Internet Archive.
