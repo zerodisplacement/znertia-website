@@ -214,7 +214,7 @@
     (cfg.releases || []).forEach(function (r) {
       if (r.filename === file) rel = r;
     });
-    if (!rel) rel = (cfg.releases && cfg.releases[0]) || { filename: "znertia-1.0.iso", path: "https://archive.org/download/znertia-1.0/znertia-1.0.iso" };
+    if (!rel) rel = (cfg.releases && cfg.releases[0]) || { filename: "Znertia-1.1.iso", path: "https://archive.org/download/znertia-1.1/Znertia-1.1.iso" };
     manual.setAttribute("href", rel.path);
     var fn = document.getElementById("thanks-filename");
     if (fn) fn.textContent = rel.filename;

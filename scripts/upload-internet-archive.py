@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Upload a single file to an existing Internet Archive item using parallel
-S3 multipart upload with per-part retries.
+"""Upload a single file to an Internet Archive item using parallel S3
+multipart upload with per-part retries, optionally creating the item first.
 
 Credentials are read from IA_ACCESS_KEY and IA_SECRET_KEY (environment).
 Never put credentials in this file or in workflow logs.
@@ -52,6 +52,40 @@ def file_md5(path, chunk_size=8 * 1024 * 1024):
     return h.hexdigest()
 
 
+def encode_metadata_header(value):
+    if any(ord(ch) < 32 or ord(ch) > 126 for ch in value):
+        return "uri(" + quote(value, safe="") + ")"
+    return value
+
+
+def metadata_headers(raw_values):
+    grouped = {}
+    for raw in raw_values:
+        key, sep, value = raw.partition("=")
+        key = key.strip()
+        if not sep or not key or not value:
+            raise SystemExit(f"invalid --metadata value {raw!r}; expected KEY=VALUE")
+        grouped.setdefault(key, []).append(value)
+    headers = {}
+    for key, values in grouped.items():
+        if len(values) == 1:
+            headers[f"x-archive-meta-{key}"] = encode_metadata_header(values[0])
+        else:
+            for index, value in enumerate(values, start=1):
+                headers[f"x-archive-meta{index:02d}-{key}"] = encode_metadata_header(value)
+    return headers
+
+
+def item_exists(item):
+    try:
+        resp = requests.get(f"https://archive.org/metadata/{item}", timeout=30)
+        data = resp.json()
+        return bool(data.get("metadata") or data.get("files"))
+    except Exception as exc:
+        log(f"item existence check skipped: {exc}")
+        return False
+
+
 def item_file_matches(item, name, size, md5=None):
     try:
         resp = requests.get(f"https://archive.org/metadata/{item}", timeout=30)
@@ -72,8 +106,16 @@ def item_file_matches(item, name, size, md5=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", required=True, help="local file to upload")
-    parser.add_argument("--item", default="znertia-1.0", help="existing Internet Archive identifier")
+    parser.add_argument("--item", default="znertia-1.1", help="Internet Archive identifier")
     parser.add_argument("--remote-name", default=None, help="filename inside the item (defaults to basename)")
+    parser.add_argument("--create", action="store_true", help="create the item if it does not exist")
+    parser.add_argument(
+        "--metadata",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="item metadata used only when creating a new item (repeatable)",
+    )
     parser.add_argument("--part-size-mib", type=int, default=16, help="multipart part size in MiB")
     parser.add_argument("--concurrency", type=int, default=8, help="parallel part uploads")
     parser.add_argument("--max-retries", type=int, default=6)
@@ -108,11 +150,15 @@ def main():
         log("matching file already present in item metadata; skipping upload")
         return
 
-    # Validate access to the existing item.
-    resp = request_follow("GET", f"https://s3.us.archive.org/{quote(args.item)}/", headers=auth_headers, timeout=60)
-    if resp.status_code != 200:
-        raise SystemExit(f"item {args.item} is not accessible with these credentials: HTTP {resp.status_code}")
-    log("item accessible")
+    creating = args.create and not item_exists(args.item)
+    if creating:
+        log("item does not exist; creating it with auto-make-bucket metadata")
+    else:
+        # Validate access to the existing item.
+        resp = request_follow("GET", f"https://s3.us.archive.org/{quote(args.item)}/", headers=auth_headers, timeout=60)
+        if resp.status_code != 200:
+            raise SystemExit(f"item {args.item} is not accessible with these credentials: HTTP {resp.status_code}")
+        log("item accessible")
 
     # Start a multipart upload.
     init_headers = {
@@ -120,6 +166,9 @@ def main():
         "x-archive-size-hint": str(size),
         "x-archive-keep-old-version": "0",
     }
+    if creating:
+        init_headers["x-archive-auto-make-bucket"] = "1"
+        init_headers.update(metadata_headers(args.metadata))
     resp = request_follow("POST", s3_url + "?uploads", headers=init_headers, timeout=(30, 180))
     if resp.status_code != 200:
         raise SystemExit(f"initiate failed: HTTP {resp.status_code} {resp.text[:500]}")

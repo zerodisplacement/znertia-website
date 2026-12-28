@@ -18,10 +18,10 @@ window.ZNERTIA_CONFIG = {
   // Releases: `path` is the direct download URL for the ISO.
   releases: [
     {
-      version: "1.0",
-      filename: "znertia-1.0.iso",
-      path: "https://archive.org/download/znertia-1.0/znertia-1.0.iso",
-      size_bytes: 2628939776,
+      version: "1.1",
+      filename: "Znertia-1.1.iso",
+      path: "https://archive.org/download/znertia-1.1/Znertia-1.1.iso",
+      size_bytes: 2748348416,
     },
   ],
 };

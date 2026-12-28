@@ -27,7 +27,7 @@ def replace_url(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--item", default="znertia-1.0", help="Internet Archive item identifier")
+    parser.add_argument("--item", default="znertia-1.1", help="Internet Archive item identifier")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

@@ -8,16 +8,20 @@ on:
         required: false
         default: "8"
       item:
-        description: "Existing Internet Archive item identifier"
+        description: "Internet Archive item identifier"
         required: false
-        default: "znertia-1.0"
+        default: "znertia-1.1"
       remote_name:
         description: "Filename inside the Internet Archive item"
         required: false
-        default: "znertia-1.0.iso"
+        default: "Znertia-1.1.iso"
 
 permissions:
   contents: read
+
+env:
+  ISO_SHA256: "5af6e86bdb1c9f107b76c7d7f32f68a118d3b199cd0afbc662603525cf14a3e5"
+  ISO_SIZE: "2748348416"
 
 jobs:
   upload:
@@ -30,25 +34,200 @@ jobs:
       - name: Install requests
         run: python3 -m pip install --quiet requests
 
-      - name: Assemble ISO from GitHub release parts
+      - name: Validate upload target
         run: |
           set -euo pipefail
-          curl -fL --retry 5 --retry-delay 5 -o znertia-1.0.iso \
-            "https://github.com/zerodisplacement/znertia-website/releases/download/latest/znertia-1.0.iso.part1"
-          curl -fL --retry 5 --retry-delay 5 \
-            "https://github.com/zerodisplacement/znertia-website/releases/download/latest/znertia-1.0.iso.part2" \
-            >> znertia-1.0.iso
-          echo "efa8bb02e59ef887fec98956ee267c713c21fdfd4d64716798e37088d14dfd5d  znertia-1.0.iso" | sha256sum -c -
-          ls -lh znertia-1.0.iso
+          if [ "${{ inputs.item }}" != "znertia-1.1" ] || [ "${{ inputs.remote_name }}" != "Znertia-1.1.iso" ]; then
+            echo "This workflow uploads ZNERTIA 1.1 only; refusing to modify '${{ inputs.item }}/${{ inputs.remote_name }}'." >&2
+            exit 1
+          fi
 
-      - name: Upload to Internet Archive
+      - name: Assemble ISO from website release parts
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          curl -fL --retry 5 --retry-delay 5 -o parts/part1 \
+            "https://github.com/zerodisplacement/znertia-website/releases/download/iso-1.1/Znertia-1.1.iso.part1"
+          curl -fL --retry 5 --retry-delay 5 -o parts/part2 \
+            "https://github.com/zerodisplacement/znertia-website/releases/download/iso-1.1/Znertia-1.1.iso.part2"
+          cat parts/part1 parts/part2 > Znertia-1.1.iso
+          rm -rf parts
+          actual_size="$(stat -c%s Znertia-1.1.iso)"
+          if [ "$actual_size" != "$ISO_SIZE" ]; then
+            echo "ISO size mismatch: got $actual_size, expected $ISO_SIZE" >&2
+            exit 1
+          fi
+          echo "$ISO_SHA256  Znertia-1.1.iso" | sha256sum -c -
+          printf '%s  Znertia-1.1.iso\n' "$ISO_SHA256" > Znertia-1.1.iso.sha256
+          ls -lh Znertia-1.1.iso Znertia-1.1.iso.sha256
+
+      - name: Upload ISO to Internet Archive
         env:
           IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
           IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
         run: |
           set -euo pipefail
           python3 scripts/upload-internet-archive.py \
-            --file znertia-1.0.iso \
-            --item "${{ github.event.inputs.item }}" \
-            --remote-name "${{ github.event.inputs.remote_name }}" \
-            --concurrency "${{ github.event.inputs.concurrency }}"
+            --file Znertia-1.1.iso \
+            --item "${{ inputs.item }}" \
+            --remote-name "${{ inputs.remote_name }}" \
+            --concurrency "${{ inputs.concurrency }}" \
+            --create \
+            --metadata "title=Znertia 1.1" \
+            --metadata "mediatype=software" \
+            --metadata "collection=open_source_software" \
+            --metadata "creator=Zero Displacement" \
+            --metadata "date=2026" \
+            --metadata "language=eng" \
+            --metadata "licenseurl=https://opensource.org/license/mit"
+
+      - name: Wait for item to become accessible
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import time
+          import requests
+
+          url = "https://s3.us.archive.org/znertia-1.1/"
+          for attempt in range(1, 31):
+              try:
+                  response = requests.get(url, timeout=30)
+                  if response.status_code == 200:
+                      print("item is accessible")
+                      break
+              except requests.RequestException as exc:
+                  print(f"attempt {attempt}: {exc}")
+              time.sleep(5)
+          else:
+              raise SystemExit("item did not become accessible in time")
+          PY
+
+      - name: Upload checksum to Internet Archive
+        env:
+          IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
+          IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/upload-internet-archive.py \
+            --file Znertia-1.1.iso.sha256 \
+            --item "${{ inputs.item }}" \
+            --remote-name "Znertia-1.1.iso.sha256" \
+            --concurrency "${{ inputs.concurrency }}"
+
+      - name: Set Internet Archive item metadata
+        env:
+          IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
+          IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+
+          size = int(os.environ["ISO_SIZE"])
+          sha = os.environ["ISO_SHA256"]
+          metadata = {
+              "title": "Znertia 1.1",
+              "mediatype": "software",
+              "collection": "open_source_software",
+              "creator": "Zero Displacement",
+              "date": "2026",
+              "description": (
+                  "Znertia 1.1 — a Debian-based Linux distribution featuring the Hyprland desktop, built by Zero Displacement.\n\n"
+                  "This item hosts the complete amd64 live/install ISO as a single file.\n\n"
+                  f"Size: {size:,} bytes\n"
+                  f"SHA-256: {sha}\n"
+                  "Website: https://znertia.zerodisplacement.workers.dev/\n"
+                  "Direct download: https://archive.org/download/znertia-1.1/Znertia-1.1.iso"
+              ),
+              "language": "eng",
+              "licenseurl": "https://opensource.org/license/mit",
+              "subject": [
+                  "znertia",
+                  "distribution",
+                  "linux",
+                  "debian",
+                  "hyprland",
+                  "operating system",
+                  "live iso",
+              ],
+          }
+          with open("metadata.json", "w", encoding="utf-8") as handle:
+              json.dump(metadata, handle, ensure_ascii=False, indent=2)
+          PY
+          python3 scripts/write-internet-archive-metadata.py \
+            --item "${{ inputs.item }}" \
+            --metadata-file metadata.json \
+            --wait-seconds 180
+
+      - name: Verify Internet Archive item and files
+        env:
+          ITEM: ${{ inputs.item }}
+          REMOTE_NAME: ${{ inputs.remote_name }}
+          ISO_SHA256: ${{ env.ISO_SHA256 }}
+          ISO_SIZE: ${{ env.ISO_SIZE }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import time
+          import urllib.request
+
+          item = os.environ["ITEM"]
+          remote_name = os.environ["REMOTE_NAME"]
+          expected_sha = os.environ["ISO_SHA256"]
+          expected_size = int(os.environ["ISO_SIZE"])
+
+          digest = hashlib.md5()
+          with open(remote_name, "rb") as handle:
+              for chunk in iter(lambda: handle.read(8 * 1024 * 1024), b""):
+                  digest.update(chunk)
+          expected_md5 = digest.hexdigest()
+
+          metadata_url = f"https://archive.org/metadata/{item}"
+          deadline = time.time() + 300
+          last_error = "files not listed yet"
+          while time.time() < deadline:
+              try:
+                  with urllib.request.urlopen(metadata_url, timeout=60) as response:
+                      data = json.load(response)
+                  files = {entry.get("name"): entry for entry in data.get("files", [])}
+                  iso = files.get(remote_name)
+                  checksum = files.get(f"{remote_name}.sha256")
+                  metadata = data.get("metadata", {})
+                  if (
+                      iso
+                      and checksum
+                      and str(iso.get("size")) == str(expected_size)
+                      and iso.get("md5") == expected_md5
+                      and str(checksum.get("size")) == "82"
+                      and metadata.get("title") == "Znertia 1.1"
+                      and expected_sha in str(metadata.get("description", ""))
+                  ):
+                      print(f"Verified {item}/{remote_name}: size={expected_size} md5={expected_md5}")
+                      break
+                  last_error = (
+                      f"metadata/files not ready: iso={bool(iso)} checksum={bool(checksum)} "
+                      f"title={metadata.get('title')!r}"
+                  )
+              except Exception as exc:
+                  last_error = f"{type(exc).__name__}: {exc}"
+              time.sleep(5)
+          else:
+              raise SystemExit(f"Internet Archive verification failed: {last_error}")
+
+          checksum_url = f"https://archive.org/download/{item}/{remote_name}.sha256"
+          with urllib.request.urlopen(checksum_url, timeout=60) as response:
+              checksum_body = response.read().decode("utf-8")
+          expected_body = f"{expected_sha}  {remote_name}\n"
+          if checksum_body != expected_body:
+              raise SystemExit("remote checksum file content mismatch")
+          print("remote checksum file matched")
+          PY
+
+      - name: Report download URLs
+        run: |
+          echo "https://archive.org/download/${{ inputs.item }}/${{ inputs.remote_name }}"
+          echo "https://archive.org/download/${{ inputs.item }}/${{ inputs.remote_name }}.sha256"

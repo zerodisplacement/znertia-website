@@ -86,8 +86,8 @@
       <h2>Step 1 — Download Znertia</h2>
       <p>Open the <a href="/download">Download page</a> and download the current
       ISO. You get one file whose name ends in <span class="mono">.iso</span>
-      (for example <span class="mono">znertia-1.0.iso</span>). The file is about
-      2.5 GB. Leave it in your Downloads folder.</p>
+      (for example <span class="mono">Znertia-1.1.iso</span>). The file is about
+      2.75 GB. Leave it in your Downloads folder.</p>
     </section>
 
     <section class="panel">
@@ -99,7 +99,7 @@
         <li><strong>macOS, Linux or Windows:</strong> <a href="https://etcher.balena.io/" target="_blank" rel="noopener">balenaEtcher</a> works the same way on all three.</li>
         <li><strong>Linux command line:</strong> find the USB drive with <code>lsblk</code>, then write the ISO to the whole device (not a partition):</li>
       </ul>
-<pre class="plaintext">sudo dd if=znertia-1.0.iso of=/dev/sdX bs=4M status=progress conv=fsync</pre>
+<pre class="plaintext">sudo dd if=Znertia-1.1.iso of=/dev/sdX bs=4M status=progress conv=fsync</pre>
       <p class="small">Use the exact file name you downloaded. Replace <span class="mono">/dev/sdX</span> with the USB drive, for example <span class="mono">/dev/sdb</span> — never a partition like <span class="mono">/dev/sdb1</span>.</p>
     </section>
 

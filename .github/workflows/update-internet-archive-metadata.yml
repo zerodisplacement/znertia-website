@@ -6,7 +6,7 @@ on:
       item:
         description: "Internet Archive item identifier"
         required: false
-        default: "znertia-1.0"
+        default: "znertia-1.1"
 
 permissions:
   contents: read
