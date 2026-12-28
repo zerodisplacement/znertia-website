@@ -1,0 +1,72 @@
+name: Sync Internet Archive checksum
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install requests
+        run: python3 -m pip install --quiet requests
+
+      - name: Replace stale checksum file and verify
+        env:
+          IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
+          IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import time
+          import requests
+
+          item = "znertia-1.1"
+          remote = "Znertia-1.1.iso"
+          sha = "62e10715807172e5d079ff44c819f3000d39e3cd057a2e654478c91856d946d9"
+          body = f"{sha}  {remote}\n".encode()
+          expected_md5 = hashlib.md5(body).hexdigest()
+          auth = f"LOW {os.environ['IA_ACCESS_KEY']}:{os.environ['IA_SECRET_KEY']}"
+          headers = {
+              "Authorization": auth,
+              "User-Agent": "znertia-ia-checksum-sync/1.1",
+              "Content-Type": "text/plain",
+              "Content-Length": str(len(body)),
+              "x-archive-keep-old-version": "0",
+              "x-archive-queue-derive": "0",
+          }
+          url = f"https://s3.us.archive.org/{item}/{remote}.sha256"
+          deleted = requests.delete(url, headers={"Authorization": auth}, timeout=60)
+          print(f"delete checksum: HTTP {deleted.status_code} {deleted.text[:200]}")
+          uploaded = requests.put(url, headers=headers, data=body, timeout=60)
+          print(f"put checksum: HTTP {uploaded.status_code} {uploaded.text[:200]}")
+          uploaded.raise_for_status()
+
+          deadline = time.time() + 180
+          while time.time() < deadline:
+              metadata = requests.get(f"https://archive.org/metadata/{item}", timeout=60).json()
+              files = {entry.get("name"): entry for entry in metadata.get("files", [])}
+              entry = files.get(f"{remote}.sha256")
+              if entry and entry.get("md5") == expected_md5:
+                  print(f"metadata shows updated checksum md5={expected_md5}")
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit(f"checksum metadata did not update: {entry}")
+
+          remote_body = requests.get(
+              f"https://archive.org/download/{item}/{remote}.sha256",
+              headers={"Cache-Control": "no-cache"},
+              timeout=60,
+          )
+          print(f"download checksum: HTTP {remote_body.status_code} {remote_body.text!r}")
+          if remote_body.text != body.decode():
+              raise SystemExit("public checksum content still mismatched")
+          print("checksum sync verified")
+          PY

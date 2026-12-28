@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 env:
-  ISO_SHA256: "5af6e86bdb1c9f107b76c7d7f32f68a118d3b199cd0afbc662603525cf14a3e5"
-  ISO_SIZE: "2748348416"
+  ISO_SHA256: "62e10715807172e5d079ff44c819f3000d39e3cd057a2e654478c91856d946d9"
+  ISO_SIZE: "2748487680"
 
 jobs:
   upload:

@@ -21,7 +21,7 @@ window.ZNERTIA_CONFIG = {
       version: "1.1",
       filename: "Znertia-1.1.iso",
       path: "https://archive.org/download/znertia-1.1/Znertia-1.1.iso",
-      size_bytes: 2748348416,
+      size_bytes: 2748487680,
     },
   ],
 };
